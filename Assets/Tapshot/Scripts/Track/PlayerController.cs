@@ -17,10 +17,34 @@ namespace Tapshot
         [SerializeField] float range = 100f;
         [SerializeField] LayerMask hitMask = ~0;
 
-        float yaw, pitch;
+        [SerializeField] float fireInterval = 0.15f;     // seconds between shots
+        [SerializeField] int maxAmmo = 0;                // 0 = unlimited
 
-        /// <summary>Fired on every shot. Arguments: whether it hit a target, and the target (or null).</summary>
+        float yaw, pitch, baseYaw, nextFireTime;
+        int ammoLeft;
+
+        public bool LimitedAmmo => maxAmmo > 0;
+        public int Ammo => ammoLeft;
+        public int MaxAmmo => maxAmmo;
+
+        /// <summary>Fired when the ammo count changes. Arguments: bullets left, magazine size.</summary>
+        public event Action<int, int> AmmoChanged;
+
+        /// <summary>Fired when the trigger is pulled with no ammo left.</summary>
+        public event Action DryFired;
+
+        public void SetMaxAmmo(int count)
+        {
+            maxAmmo = Mathf.Max(0, count);
+            ammoLeft = maxAmmo;
+            AmmoChanged?.Invoke(ammoLeft, maxAmmo);
+        }
+
+        /// <summary>Fired on every shot. Arguments: whether it hit a target, and the target (or null for a balloon).</summary>
         public event Action<bool, TrackTarget> Shot;
+
+        /// <summary>Fired on every shot with the ray origin and where the bullet landed (for tracers and effects).</summary>
+        public event Action<Vector3, Vector3, bool> ShotFired;
 
         /// <summary>When false, look and shooting are ignored.</summary>
         public bool InputEnabled { get; set; } = true;
@@ -30,8 +54,10 @@ namespace Tapshot
         void Awake()
         {
             if (playerCamera == null) playerCamera = GetComponentInChildren<Camera>();
-            Vector3 e = transform.eulerAngles;
-            yaw = e.y > 180f ? e.y - 360f : e.y;
+            // Look limits are relative to whichever way the player is facing when the scene starts.
+            baseYaw = transform.eulerAngles.y;
+            yaw = 0f;
+            ammoLeft = maxAmmo;
         }
 
         void OnEnable() => SetCursorLocked(true);
@@ -59,23 +85,52 @@ namespace Tapshot
             Vector2 delta = mouse.delta.ReadValue() * sensitivity;
             yaw = Mathf.Clamp(yaw + delta.x, -maxYaw, maxYaw);
             pitch = Mathf.Clamp(pitch - delta.y, -maxPitch, maxPitch);
-            transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
+            transform.rotation = Quaternion.Euler(pitch, baseYaw + yaw, 0f);
 
-            if (mouse.leftButton.wasPressedThisFrame) Fire();
+            if (mouse.leftButton.wasPressedThisFrame && Time.time >= nextFireTime) Fire();
         }
 
         void Fire()
         {
+            nextFireTime = Time.time + fireInterval;
+
+            if (LimitedAmmo)
+            {
+                if (ammoLeft <= 0)
+                {
+                    DryFired?.Invoke();      // empty: click, no shot
+                    return;
+                }
+                ammoLeft--;
+                AmmoChanged?.Invoke(ammoLeft, maxAmmo);
+            }
+
             Transform t = playerCamera != null ? playerCamera.transform : transform;
-            if (Physics.Raycast(t.position, t.forward, out RaycastHit hit, range, hitMask, QueryTriggerInteraction.Ignore)
-                && hit.collider.TryGetComponent(out TrackTarget target))
+            Vector3 origin = t.position;
+            Vector3 point = origin + t.forward * range;
+            bool hitTarget = false;
+            TrackTarget target = null;
+
+            if (Physics.Raycast(origin, t.forward, out RaycastHit hit, range, hitMask, QueryTriggerInteraction.Ignore))
             {
-                Shot?.Invoke(true, target);
+                point = hit.point;
+                if (hit.collider.TryGetComponent(out target))
+                {
+                    hitTarget = true;
+                }
+                else
+                {
+                    var balloon = hit.collider.GetComponentInParent<Balloon>();
+                    if (balloon != null)
+                    {
+                        balloon.Pop();
+                        hitTarget = true;
+                    }
+                }
             }
-            else
-            {
-                Shot?.Invoke(false, null);
-            }
+
+            ShotFired?.Invoke(origin, point, hitTarget);
+            Shot?.Invoke(hitTarget, target);
         }
     }
 }

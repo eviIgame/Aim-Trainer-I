@@ -525,6 +525,8 @@ namespace Tapshot.EditorTools
             string sceneName = SessionSettings.SceneFor(drill);
             string path = SceneDir + "/" + sceneName + ".unity";
             if (drill == DrillType.Track) return BuildTrackScene(path);
+            // Keep the real balloon-wall scene; only build the placeholder if there isn't one yet.
+            if (drill == DrillType.Grid && File.Exists(path) && File.ReadAllText(path).Contains("BalloonGrid")) return path;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
@@ -658,7 +660,16 @@ namespace Tapshot.EditorTools
             ball.GetComponent<Renderer>().sharedMaterial = MakeMaterial("Track_Ball", Palette.Accent, 0.6f);
             var targetComp = ball.AddComponent<TrackTarget>();
 
-            // HUD
+            BuildHud(player, targetComp);
+
+            EventSystemObject();
+            EditorSceneManager.SaveScene(scene, path);
+            return path;
+        }
+
+        // Crosshair, timer, score and the TrackDrill round logic. targetComp may be null (balloon wall).
+        static void BuildHud(PlayerController player, TrackTarget targetComp)
+        {
             var canvasGo = new GameObject("HUDCanvas", typeof(RectTransform));
             canvasGo.layer = LayerMask.NameToLayer("UI");
             var canvas = canvasGo.AddComponent<Canvas>();
@@ -701,6 +712,10 @@ namespace Tapshot.EditorTools
             Place(accRt, new Vector2(1, 1), new Vector2(-32, -32), new Vector2(260, 32));
             var accText = Text(accRt, "ACC  0%", jbMedium, 20, Palette.Text, TextAlignmentOptions.TopRight, 2);
 
+            var ammoRt = UI("Ammo", hud);
+            Place(ammoRt, new Vector2(1, 0), new Vector2(-32, 28), new Vector2(300, 40));
+            var ammoText = Text(ammoRt, "AMMO  72 / 72", jbMedium, 24, Palette.Text, TextAlignmentOptions.BottomRight, 2);
+
             var hintRt = UI("Hint", hud);
             Place(hintRt, new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(400, 20));
             hintRt.pivot = new Vector2(0.5f, 0);
@@ -715,11 +730,89 @@ namespace Tapshot.EditorTools
             resultText.lineSpacing = 20;
 
             var drill = canvasGo.AddComponent<TrackDrill>();
-            drill.Setup(player, targetComp, crosshair, timeText, scoreText, accText, resultText);
+            drill.Setup(player, targetComp, crosshair, timeText, scoreText, accText, resultText, ammoText);
+        }
 
-            EventSystemObject();
-            EditorSceneManager.SaveScene(scene, path);
-            return path;
+        public const int GridAmmo = 72;   // one bullet per balloon
+
+        /// <summary>Rebuilds the Drill_Grid HUD and gives the player limited ammo. Safe to re-run.</summary>
+        [MenuItem("Tools/Tapshot/Rebuild Grid Drill HUD + Ammo")]
+        public static string RebuildGridDrillHud()
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                if (SceneManager.GetSceneAt(i).isDirty)
+                    return "Aborted: save open scenes first (" + SceneManager.GetSceneAt(i).path + " has unsaved changes).";
+            if (!File.Exists(GridScenePath)) return "No " + GridScenePath;
+
+            var scene = EditorSceneManager.OpenScene(GridScenePath, OpenSceneMode.Single);
+            var player = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
+            if (player == null) return "Drill_Grid has no Player.";
+            foreach (var go in scene.GetRootGameObjects())
+                if (go.name == "HUDCanvas") UnityEngine.Object.DestroyImmediate(go);
+
+            CreateFonts();
+            player.SetMaxAmmo(GridAmmo);
+            EditorUtility.SetDirty(player);
+            BuildHud(player, null);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            return "Grid HUD rebuilt, " + GridAmmo + " bullets.";
+        }
+
+        // ---------------------------------------------------------------- grid (balloon wall) drill
+
+        public const string GridScenePath = SceneDir + "/Drill_Grid.unity";
+
+        /// <summary>
+        /// Copies the balloon wall + revolver scene that was built inside the menu scene into Drill_Grid,
+        /// adds the HUD and round logic there, and restores a clean main menu scene.
+        /// </summary>
+        [MenuItem("Tools/Tapshot/Create Grid Drill From Balloon Scene")]
+        public static string CreateGridDrillFromBalloonScene()
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                if (SceneManager.GetSceneAt(i).isDirty)
+                    return "Aborted: save open scenes first (" + SceneManager.GetSceneAt(i).path + " has unsaved changes).";
+
+            var scene = EditorSceneManager.OpenScene(MenuScenePath, OpenSceneMode.Single);
+            if (GameObject.Find("BalloonGrid") == null)
+                return "No BalloonGrid in " + MenuScenePath + ", nothing to copy.";
+
+            Directory.CreateDirectory(SceneDir);
+            EditorSceneManager.SaveScene(scene, GridScenePath, true);   // save a copy, menu scene stays open
+
+            // Reset the menu scene: remove everything except the menu UI, then give it a camera again.
+            foreach (var go in scene.GetRootGameObjects())
+                if (go.name != MenuCanvasName && go.GetComponent<EventSystem>() == null)
+                    UnityEngine.Object.DestroyImmediate(go);
+            var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+            cam.tag = "MainCamera";
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+
+            Directory.CreateDirectory(SpriteDir);
+            GenerateSprites();
+            CreateFonts();
+            BuildMenuScene();
+
+            // Turn the copy into the game scene.
+            var grid = EditorSceneManager.OpenScene(GridScenePath, OpenSceneMode.Single);
+            foreach (var go in grid.GetRootGameObjects())
+                if (go.name == MenuCanvasName || go.name == "TrackTarget" || go.GetComponent<EventSystem>() != null)
+                    UnityEngine.Object.DestroyImmediate(go);
+
+            var player = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
+            if (player == null) return "Drill_Grid has no Player (PlayerController). Run Tools > Tapshot > Build Revolver Rig In Scene first.";
+            player.SetMaxAmmo(GridAmmo);
+            EditorUtility.SetDirty(player);
+            BuildHud(player, null);
+            EditorSceneManager.MarkSceneDirty(grid);
+            EditorSceneManager.SaveScene(grid);
+
+            var scenes = EditorBuildSettings.scenes.ToList();
+            if (!scenes.Any(s => s.path == GridScenePath)) scenes.Add(new EditorBuildSettingsScene(GridScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+            return "Drill_Grid built from the balloon scene; menu scene restored.";
         }
 
         static void UpdateBuildSettings(List<string> drillPaths)
