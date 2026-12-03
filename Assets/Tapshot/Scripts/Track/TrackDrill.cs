@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,6 +33,17 @@ namespace Tapshot
         bool finished, loading;
         Balloon[] balloons;
         GameObject resultPanel;
+
+        const string NamePref = "Tapshot.PlayerName";
+        const float restartDelay = 1f;
+
+        DrillType drillType;
+        float finishedAt;
+        string finishReason;
+        string typedName = "";
+        string submitStatus;
+        string boardText = "Loading...";
+        bool enteringName;
 
         public void Setup(PlayerController player, TrackTarget target, Crosshair crosshair,
             TMP_Text time, TMP_Text score, TMP_Text accuracy, TMP_Text result, TMP_Text ammo = null)
@@ -68,6 +81,7 @@ namespace Tapshot
 
         void OnDestroy()
         {
+            StopNameEntry();
             if (player == null) return;
             player.Shot -= OnShot;
             player.AmmoChanged -= OnAmmoChanged;
@@ -124,7 +138,14 @@ namespace Tapshot
 
             if (finished)
             {
-                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) Restart();
+                var keyboard = Keyboard.current;
+                if (enteringName && keyboard != null &&
+                    (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
+                    SubmitScore();
+
+                // Short pause so a player who is still clicking doesn't skip the results.
+                if (Time.unscaledTime - finishedAt > restartDelay &&
+                    Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) Restart();
                 return;
             }
 
@@ -155,15 +176,124 @@ namespace Tapshot
         {
             if (finished) return;
             finished = true;
+            finishedAt = Time.unscaledTime;
+            finishReason = reason;
             if (target != null) target.Moving = false;
             player.InputEnabled = false;
             PlayerController.SetCursorLocked(false);
-            float acc = shots > 0 ? 100f * hits / shots : 0f;
-            resultText.text =
-                $"{reason}\n<size=48><color=#FF7A1A>{hits}</color> hits  ·  {acc:0}% accuracy</size>\n" +
-                "<size=18><color=#9AA4B2>Click to play again  ·  Esc for menu</color></size>";
+
+            drillType = DrillOfActiveScene();
             resultPanel.SetActive(true);
             resultText.gameObject.SetActive(true);
+
+            if (Leaderboard.Configured)
+            {
+                // Posting is opt-in: the score only goes public when the player presses Enter.
+                if (Keyboard.current != null)
+                {
+                    typedName = PlayerPrefs.GetString(NamePref, "");
+                    enteringName = true;
+                    Keyboard.current.onTextInput += OnTextInput;
+                }
+                StartCoroutine(LoadLeaderboard());
+            }
+            ShowResults();
+        }
+
+        // ---------------------------------------------------------------- public leaderboard
+
+        DrillType DrillOfActiveScene()
+        {
+            string scene = SceneManager.GetActiveScene().name;
+            foreach (DrillType d in System.Enum.GetValues(typeof(DrillType)))
+                if (SessionSettings.SceneFor(d) == scene) return d;
+            return SessionSettings.DrillType;
+        }
+
+        void OnTextInput(char c)
+        {
+            if (!enteringName) return;
+            if (c == '\b')
+            {
+                if (typedName.Length > 0) typedName = typedName.Substring(0, typedName.Length - 1);
+            }
+            else if (Leaderboard.IsNameChar(c) && typedName.Length < Leaderboard.MaxNameLength)
+            {
+                typedName += c;
+            }
+            ShowResults();
+        }
+
+        void StopNameEntry()
+        {
+            if (!enteringName) return;
+            enteringName = false;
+            if (Keyboard.current != null) Keyboard.current.onTextInput -= OnTextInput;
+        }
+
+        void SubmitScore()
+        {
+            string playerName = typedName.Trim();
+            if (playerName.Length == 0) return;
+            StopNameEntry();
+            PlayerPrefs.SetString(NamePref, playerName);
+            submitStatus = "Posting score...";
+            ShowResults();
+
+            StartCoroutine(Leaderboard.Submit(playerName, drillType, hits, shots,
+                SessionSettings.RoundSeconds, SessionSettings.TargetSize, error =>
+                {
+                    submitStatus = error == null ? "Score posted!" : "Couldn't post score (" + error + ")";
+                    ShowResults();
+                    if (error == null) StartCoroutine(LoadLeaderboard());
+                }));
+        }
+
+        IEnumerator LoadLeaderboard()
+        {
+            yield return Leaderboard.FetchTop(drillType, SessionSettings.RoundSeconds, 5, (entries, error) =>
+            {
+                if (error != null)
+                {
+                    boardText = "Leaderboard unavailable (" + error + ")";
+                }
+                else if (entries.Length == 0)
+                {
+                    boardText = "No scores yet. Be the first!";
+                }
+                else
+                {
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < entries.Length; i++)
+                    {
+                        // Names come from other players: never let them act as rich text.
+                        string safe = (entries[i].player_name ?? "").Replace("<", "").Replace(">", "");
+                        sb.Append($"{i + 1}.  <noparse>{safe}</noparse>  —  {entries[i].hits} hits  ·  {entries[i].accuracy:0}%\n");
+                    }
+                    boardText = sb.ToString().TrimEnd();
+                }
+                ShowResults();
+            });
+        }
+
+        void ShowResults()
+        {
+            float acc = shots > 0 ? 100f * hits / shots : 0f;
+            var sb = new StringBuilder();
+            sb.Append($"{finishReason}\n<size=48><color=#FF7A1A>{hits}</color> hits  ·  {acc:0}% accuracy</size>\n");
+
+            if (Leaderboard.Configured)
+            {
+                sb.Append($"<size=18><color=#9AA4B2>TOP 5  ·  {SessionSettings.DisplayName(drillType).ToUpperInvariant()}  ·  {SessionSettings.RoundSeconds}s</color>\n");
+                sb.Append(boardText).Append("</size>\n");
+                if (enteringName)
+                    sb.Append($"<size=20>Your name: <color=#FF7A1A>{typedName}_</color>   <color=#9AA4B2>Enter to post publicly</color></size>\n");
+                else if (!string.IsNullOrEmpty(submitStatus))
+                    sb.Append($"<size=20>{submitStatus}</size>\n");
+            }
+
+            sb.Append("<size=18><color=#9AA4B2>Click to play again  ·  Esc for menu</color></size>");
+            resultText.text = sb.ToString();
         }
 
         void Restart()
