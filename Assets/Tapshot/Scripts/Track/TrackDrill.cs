@@ -16,10 +16,10 @@ namespace Tapshot
     /// </summary>
     public class TrackDrill : MonoBehaviour
     {
-        [SerializeField] PlayerController player;
+        [SerializeField] protected PlayerController player;
         [SerializeField] TrackTarget target;                 // optional (not used in the balloon wall)
         [SerializeField] Crosshair crosshair;
-        [SerializeField] TMP_Text timeText, scoreText, accuracyText, resultText;
+        [SerializeField] protected TMP_Text timeText, scoreText, accuracyText, resultText;
         [SerializeField] TMP_Text ammoText;                  // optional
         [SerializeField] Vector3 planeCenter = new Vector3(0f, 1.6f, 14f);
         [SerializeField] Vector2 halfExtents = new Vector2(6f, 3f);
@@ -27,7 +27,7 @@ namespace Tapshot
         [SerializeField] float endDelay = 0.8f;              // pause after the last bullet / balloon before results
 
         int hits, shots;
-        float timeLeft;
+        protected float timeLeft;
         float endTimer = -1f;
         string endReason;
         bool finished, loading;
@@ -44,6 +44,7 @@ namespace Tapshot
         string submitStatus;
         string boardText = "Loading...";
         bool enteringName;
+        bool typingArmed;   // set once every key held during the round has been let go
 
         public void Setup(PlayerController player, TrackTarget target, Crosshair crosshair,
             TMP_Text time, TMP_Text score, TMP_Text accuracy, TMP_Text result, TMP_Text ammo = null)
@@ -58,7 +59,7 @@ namespace Tapshot
             ammoText = ammo;
         }
 
-        void Awake()
+        protected virtual void Awake()
         {
             timeLeft = SessionSettings.RoundSeconds;
             int size = Mathf.Clamp((int)SessionSettings.TargetSize, 0, diameters.Length - 1);
@@ -122,7 +123,7 @@ namespace Tapshot
             return true;
         }
 
-        void QueueEnd(string reason)
+        protected void QueueEnd(string reason)
         {
             endTimer = endDelay;
             endReason = reason;
@@ -139,7 +140,8 @@ namespace Tapshot
             if (finished)
             {
                 var keyboard = Keyboard.current;
-                if (enteringName && keyboard != null &&
+                if (enteringName && !typingArmed && keyboard != null && !keyboard.anyKey.isPressed) typingArmed = true;
+                if (enteringName && typingArmed && keyboard != null &&
                     (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
                     SubmitScore();
 
@@ -155,6 +157,7 @@ namespace Tapshot
                 if (endTimer < 0f) Finish(endReason);
             }
 
+            Tick();
             timeLeft -= Time.deltaTime;
             if (timeLeft <= 0f)
             {
@@ -164,7 +167,7 @@ namespace Tapshot
             Refresh();
         }
 
-        void Refresh()
+        protected virtual void Refresh()
         {
             timeText.text = Mathf.CeilToInt(timeLeft).ToString();
             scoreText.text = $"<color=#9AA4B2>HITS</color>  {hits}";
@@ -212,7 +215,7 @@ namespace Tapshot
 
         void OnTextInput(char c)
         {
-            if (!enteringName) return;
+            if (!enteringName || !typingArmed) return;   // ignore walking keys still held from the round
             if (c == '\b')
             {
                 if (typedName.Length > 0) typedName = typedName.Substring(0, typedName.Length - 1);
@@ -240,7 +243,8 @@ namespace Tapshot
             submitStatus = "Posting score...";
             ShowResults();
 
-            StartCoroutine(Leaderboard.Submit(playerName, drillType, hits, shots,
+            GetScore(out int score, out int outOf, out float tieBreak);
+            StartCoroutine(Leaderboard.Submit(playerName, drillType, score, outOf, tieBreak,
                 SessionSettings.RoundSeconds, SessionSettings.TargetSize, error =>
                 {
                     submitStatus = error == null ? "Score posted!" : "Couldn't post score (" + error + ")";
@@ -276,11 +280,31 @@ namespace Tapshot
             });
         }
 
+        // ---------------------------------------------------------------- overridable by other drills
+
+        /// <summary>Called every frame while the round is running.</summary>
+        protected virtual void Tick() { }
+
+        /// <summary>The big line on the results screen.</summary>
+        protected virtual string Headline =>
+            $"<color=#FF7A1A>{hits}</color> hits  ·  {(shots > 0 ? 100f * hits / shots : 0f):0}% accuracy";
+
+        /// <summary>What gets posted: leaderboard ranks by score, then tie break.</summary>
+        protected virtual void GetScore(out int score, out int outOf, out float tieBreak)
+        {
+            score = hits;
+            outOf = shots;
+            tieBreak = shots > 0 ? 100f * hits / shots : 0f;
+        }
+
+        protected virtual string BoardLine(Leaderboard.Entry entry) => $"{entry.hits} hits  ·  {entry.accuracy:0}%";
+
+        // ---------------------------------------------------------------- results
+
         void ShowResults()
         {
-            float acc = shots > 0 ? 100f * hits / shots : 0f;
             var sb = new StringBuilder();
-            sb.Append($"{finishReason}\n<size=48><color=#FF7A1A>{hits}</color> hits  ·  {acc:0}% accuracy</size>\n");
+            sb.Append($"{finishReason}\n<size=48>{Headline}</size>\n");
 
             if (Leaderboard.Configured)
             {

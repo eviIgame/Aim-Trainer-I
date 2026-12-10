@@ -47,7 +47,7 @@ namespace Tapshot
         public static bool IsNameChar(char c) => c < 128 && (char.IsLetterOrDigit(c) || c == ' ' || c == '_' || c == '-' || c == '.');
 
         /// <summary>Posts a score. <paramref name="done"/> receives null on success, otherwise an error message.</summary>
-        public static IEnumerator Submit(string playerName, DrillType drill, int hits, int shots,
+        public static IEnumerator Submit(string playerName, DrillType drill, int hits, int shots, float accuracy,
             int roundSeconds, TargetSize size, Action<string> done)
         {
             var body = JsonUtility.ToJson(new NewScore
@@ -56,7 +56,7 @@ namespace Tapshot
                 drill = drill.ToString(),
                 hits = hits,
                 shots = shots,
-                accuracy = shots > 0 ? 100f * hits / shots : 0f,
+                accuracy = accuracy,
                 round_seconds = roundSeconds,
                 target_size = size.ToString(),
             });

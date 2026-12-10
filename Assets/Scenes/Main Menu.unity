@@ -543,7 +543,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Jumbo Cubes
+  m_text: Water Clean
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: b89d297e3574dc2478c67888229a2e57, type: 2}
   m_sharedMaterial: {fileID: -2265433375987097679, guid: b89d297e3574dc2478c67888229a2e57, type: 2}
@@ -6187,7 +6187,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Big cubes, less time.
+  m_text: Wash the dirty car.
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 28c3a9adf6c19364095b5e9874c1c50c, type: 2}
   m_sharedMaterial: {fileID: 1101136619612698387, guid: 28c3a9adf6c19364095b5e9874c1c50c, type: 2}
@@ -7182,7 +7182,7 @@ GameObject:
   - component: {fileID: 1944704331}
   - component: {fileID: 1944704334}
   m_Layer: 5
-  m_Name: Card_JumboCubes
+  m_Name: Card_WaterClean
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -7811,7 +7811,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 187185af28b356542a6ab419f9171a45, type: 3}
+  m_Sprite: {fileID: 21300000, guid: cf466aafd2db62141bca6cb2fa94c9bd, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1

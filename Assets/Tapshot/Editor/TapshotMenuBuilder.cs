@@ -17,13 +17,13 @@ namespace Tapshot.EditorTools
     /// Generates the Tapshot menu art (rounded-rect sprites, icons, TMP font assets) and builds
     /// the main menu scene plus the four placeholder drill scenes. Safe to re-run.
     /// </summary>
-    public static class TapshotMenuBuilder
+    public static partial class TapshotMenuBuilder
     {
         const string Root = "Assets/Tapshot";
         const string SpriteDir = Root + "/Sprites";
         const string FontDir = Root + "/Fonts";
         const string SceneDir = Root + "/Scenes";
-        public const string MenuScenePath = "Assets/Scenes/my scene.unity";
+        public const string MenuScenePath = "Assets/Scenes/Main Menu.unity";
         const string MenuCanvasName = "MainMenuCanvas";
 
         static Sprite fillR16, fillR12, fillR10, lineR16w1, lineR16w2, lineR10w1, ringR20w2, ringR14w2, logo;
@@ -35,7 +35,7 @@ namespace Tapshot.EditorTools
             ("Grid", "Clear a wall of targets."),
             ("Flick", "Snap to far targets."),
             ("Track", "Track a moving target."),
-            ("Jumbo Cubes", "Big cubes, less time."),
+            ("Water Clean", "Wash the dirty car."),
         };
 
         [MenuItem("Tools/Tapshot/Rebuild Menu Scenes")]
@@ -98,21 +98,17 @@ namespace Tapshot.EditorTools
                     var dot = c + 16f * new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                     return Mathf.Min(Mathf.Min(Ring(p, c, 16f, 2.5f), Circle(p, dot, 6f)), Circle(p, c, 2.5f));
                 }),
-                Icon("Icon_JumboCubes", 48, p =>
+                Icon("Icon_WaterClean", 48, p =>
                 {
-                    var v = new Vector2[6];
-                    for (int k = 0; k < 6; k++)
+                    // Water droplet: round bottom, pointed top.
+                    Vector2 left = new Vector2(12.4f, 23f), right = new Vector2(35.6f, 23f), tip = new Vector2(24f, 44f);
+                    float Side(Vector2 a, Vector2 e)
                     {
-                        float a = (30f + 60f * k) * Mathf.Deg2Rad;
-                        v[k] = c + 19f * new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                        var d = (e - a).normalized;
+                        return Vector2.Dot(p - a, new Vector2(d.y, -d.x));   // positive = outside
                     }
-                    float d = float.MaxValue;
-                    for (int k = 0; k < 6; k++) d = Mathf.Min(d, Segment(p, v[k], v[(k + 1) % 6], 3f));
-                    // v[0]=30deg, v[2]=150deg, v[4]=270deg
-                    d = Mathf.Min(d, Segment(p, c, v[0], 3f));
-                    d = Mathf.Min(d, Segment(p, c, v[2], 3f));
-                    d = Mathf.Min(d, Segment(p, c, v[4], 3f));
-                    return d;
+                    float cone = Mathf.Max(Side(right, tip), Mathf.Max(Side(tip, left), 20f - p.y));
+                    return Mathf.Min(Circle(p, new Vector2(24, 17), 13f), cone);
                 }),
             };
         }
@@ -525,6 +521,7 @@ namespace Tapshot.EditorTools
             string sceneName = SessionSettings.SceneFor(drill);
             string path = SceneDir + "/" + sceneName + ".unity";
             if (drill == DrillType.Track) return BuildTrackScene(path);
+            if (drill == DrillType.WaterClean) return File.Exists(WaterScenePath) && File.ReadAllText(WaterScenePath).Contains("DirtyCar") ? WaterScenePath : BuildWaterCleanScene(WaterScenePath);
             // Keep the real balloon-wall scene; only build the placeholder if there isn't one yet.
             if (drill == DrillType.Grid && File.Exists(path) && File.ReadAllText(path).Contains("BalloonGrid")) return path;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -668,7 +665,7 @@ namespace Tapshot.EditorTools
         }
 
         // Crosshair, timer, score and the TrackDrill round logic. targetComp may be null (balloon wall).
-        static void BuildHud(PlayerController player, TrackTarget targetComp)
+        static void BuildHud(PlayerController player, TrackTarget targetComp, Type drillType = null, string hint = "Click to shoot  ·  Esc for menu")
         {
             var canvasGo = new GameObject("HUDCanvas", typeof(RectTransform));
             canvasGo.layer = LayerMask.NameToLayer("UI");
@@ -717,9 +714,9 @@ namespace Tapshot.EditorTools
             var ammoText = Text(ammoRt, "AMMO  72 / 72", jbMedium, 24, Palette.Text, TextAlignmentOptions.BottomRight, 2);
 
             var hintRt = UI("Hint", hud);
-            Place(hintRt, new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(400, 20));
+            Place(hintRt, new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(760, 20));
             hintRt.pivot = new Vector2(0.5f, 0);
-            Text(hintRt, "Click to shoot  ·  Esc for menu", jbMedium, 12, Palette.Muted, TextAlignmentOptions.Bottom, 4);
+            Text(hintRt, hint, jbMedium, 12, Palette.Muted, TextAlignmentOptions.Bottom, 4);
 
             var resultRt = UI("Result", hud);
             Stretch(resultRt, 0, 0, 0, 0);
@@ -729,7 +726,7 @@ namespace Tapshot.EditorTools
             var resultText = Text(resultTextRt, "", sgBold, 24, Palette.Text, TextAlignmentOptions.Center, 2, true);
             resultText.lineSpacing = 20;
 
-            var drill = canvasGo.AddComponent<TrackDrill>();
+            var drill = (TrackDrill)canvasGo.AddComponent(drillType ?? typeof(TrackDrill));
             drill.Setup(player, targetComp, crosshair, timeText, scoreText, accText, resultText, ammoText);
         }
 

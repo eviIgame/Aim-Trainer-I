@@ -19,6 +19,8 @@ namespace Tapshot
 
         [SerializeField] float fireInterval = 0.15f;     // seconds between shots
         [SerializeField] int maxAmmo = 0;                // 0 = unlimited
+        [SerializeField] bool shootingEnabled = true;    // off for tools that handle the trigger themselves (water)
+        [SerializeField] float startPitch = 0f;          // degrees, positive looks down
 
         float yaw, pitch, baseYaw, nextFireTime;
         int ammoLeft;
@@ -51,12 +53,27 @@ namespace Tapshot
 
         public void Setup(Camera cam) => playerCamera = cam;
 
+        /// <summary>Mouse look only: another component handles the trigger.</summary>
+        public void SetLookOnly(float initialPitch)
+        {
+            shootingEnabled = false;
+            startPitch = initialPitch;
+        }
+
+        /// <summary>Turns the player's facing (and look limits) by some degrees, e.g. when walking around something.</summary>
+        public void RotateBase(float degrees)
+        {
+            baseYaw += degrees;
+            transform.rotation = Quaternion.Euler(pitch, baseYaw + yaw, 0f);
+        }
+
         void Awake()
         {
             if (playerCamera == null) playerCamera = GetComponentInChildren<Camera>();
             // Look limits are relative to whichever way the player is facing when the scene starts.
             baseYaw = transform.eulerAngles.y;
             yaw = 0f;
+            pitch = startPitch;
             ammoLeft = maxAmmo;
         }
 
@@ -87,7 +104,7 @@ namespace Tapshot
             pitch = Mathf.Clamp(pitch - delta.y, -maxPitch, maxPitch);
             transform.rotation = Quaternion.Euler(pitch, baseYaw + yaw, 0f);
 
-            if (mouse.leftButton.wasPressedThisFrame && Time.time >= nextFireTime) Fire();
+            if (shootingEnabled && mouse.leftButton.wasPressedThisFrame && Time.time >= nextFireTime) Fire();
         }
 
         void Fire()

@@ -4,7 +4,7 @@ create table if not exists public.tapshot_scores (
     id            bigint generated always as identity primary key,
     created_at    timestamptz not null default now(),
     player_name   text    not null check (player_name ~ '^[A-Za-z0-9 _.\-]{1,16}$'),
-    drill         text    not null check (drill in ('Grid', 'Flick', 'Track', 'JumboCubes')),
+    drill         text    not null check (drill in ('Grid', 'Flick', 'Track', 'WaterClean')),
     hits          integer not null check (hits between 0 and 1000),
     shots         integer not null check (shots between 0 and 1000),
     accuracy      real    not null check (accuracy between 0 and 100),

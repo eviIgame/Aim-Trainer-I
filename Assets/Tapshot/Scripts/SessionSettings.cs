@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Tapshot
 {
-    public enum DrillType { Grid, Flick, Track, JumboCubes }
+    public enum DrillType { Grid, Flick, Track, WaterClean }
 
     public enum TargetSize { S, M, L }
 
@@ -12,7 +12,7 @@ namespace Tapshot
     /// </summary>
     public static class SessionSettings
     {
-        public const string MenuScene = "my scene";
+        public const string MenuScene = "Main Menu";
 
         public static DrillType DrillType = DrillType.Grid;
         public static TargetSize TargetSize = TargetSize.M;
@@ -25,11 +25,11 @@ namespace Tapshot
             DrillType.Grid => "Drill_Grid",
             DrillType.Flick => "Drill_Flick",
             DrillType.Track => "Drill_Track",
-            DrillType.JumboCubes => "Drill_JumboCubes",
+            DrillType.WaterClean => "Drill_waterclean",
             _ => "Drill_Grid",
         };
 
-        public static string DisplayName(DrillType drill) => drill == DrillType.JumboCubes ? "Jumbo Cubes" : drill.ToString();
+        public static string DisplayName(DrillType drill) => drill == DrillType.WaterClean ? "Water Clean" : drill.ToString();
 
         // Restore defaults when entering Play mode with domain reload disabled.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
