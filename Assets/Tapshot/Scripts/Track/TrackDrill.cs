@@ -26,7 +26,7 @@ namespace Tapshot
         [SerializeField] float[] diameters = { 0.6f, 1.0f, 1.6f };   // S, M, L
         [SerializeField] float endDelay = 0.8f;              // pause after the last bullet / balloon before results
 
-        int hits, shots;
+        protected int hits, shots;
         protected float timeLeft;
         float endTimer = -1f;
         string endReason;
@@ -80,7 +80,7 @@ namespace Tapshot
             OnAmmoChanged(player.Ammo, player.MaxAmmo);
         }
 
-        void OnDestroy()
+        protected virtual void OnDestroy()
         {
             StopNameEntry();
             if (player == null) return;

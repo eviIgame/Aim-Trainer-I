@@ -521,7 +521,8 @@ namespace Tapshot.EditorTools
             string sceneName = SessionSettings.SceneFor(drill);
             string path = SceneDir + "/" + sceneName + ".unity";
             if (drill == DrillType.Track) return BuildTrackScene(path);
-            if (drill == DrillType.WaterClean) return File.Exists(WaterScenePath) && File.ReadAllText(WaterScenePath).Contains("DirtyCar") ? WaterScenePath : BuildWaterCleanScene(WaterScenePath);
+            if (drill == DrillType.Flick) return File.Exists(FlickScenePath) && File.ReadAllText(FlickScenePath).Contains("FlickDrill") ? FlickScenePath : BuildFlickScene(FlickScenePath);
+            if (drill == DrillType.WaterClean) return File.Exists(WaterScenePath) && File.ReadAllText(WaterScenePath).Contains("vehicleName") ? WaterScenePath : BuildWaterCleanScene(WaterScenePath);
             // Keep the real balloon-wall scene; only build the placeholder if there isn't one yet.
             if (drill == DrillType.Grid && File.Exists(path) && File.ReadAllText(path).Contains("BalloonGrid")) return path;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

@@ -18,6 +18,15 @@ namespace Tapshot
 
         float splashDebt;
 
+        /// <summary>Switches to a new vehicle: its own jet size, wash speed and reach.</summary>
+        public void Apply(DirtyCar vehicle)
+        {
+            car = vehicle;
+            washRadius = vehicle.WashRadius;
+            washRate = vehicle.WashRate;
+            range = vehicle.SprayRange;
+        }
+
         public void Setup(PlayerController player, DirtyCar car, Camera cam, Transform muzzle,
             ParticleSystem stream, ParticleSystem splash)
         {

@@ -13,7 +13,7 @@ namespace Tapshot.EditorTools
     public static partial class TapshotMenuBuilder
     {
         public const string WaterScenePath = SceneDir + "/Drill_waterclean.unity";
-        const string CarMeshPath = Root + "/Meshes/DirtyCar.asset";
+
         const string DirtTexturePath = Root + "/Materials/dirt-text.jpg";
         const float PanelCell = 0.065f;   // size of one dirt "pixel" on the car, metres
 
@@ -48,9 +48,10 @@ namespace Tapshot.EditorTools
             sun.shadows = LightShadows.Soft;
 
             BuildWashBay();
-            var car = BuildCar();
+            var vehicles = BuildVehicles();      // bicycle, motorbike, car, bus, plane. Only one is shown at a time.
+            for (int i = 1; i < vehicles.Length; i++) vehicles[i].gameObject.SetActive(false);
 
-            // Player: stands beside the car, looking slightly down at it.
+            // Player: walks around the current vehicle, looking down at it. The drill moves the player per vehicle.
             var playerGo = new GameObject("Player", typeof(PlayerController));
             playerGo.transform.position = new Vector3(0f, 2.05f, -4.8f);
             playerGo.transform.rotation = Quaternion.Euler(13f, 0f, 0f);
@@ -60,18 +61,26 @@ namespace Tapshot.EditorTools
             var cam = camGo.GetComponent<Camera>();
             cam.fieldOfView = 65f;
             cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 200f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.62f, 0.76f, 0.9f);
             var player = playerGo.GetComponent<PlayerController>();
             player.Setup(cam);
             player.SetLookOnly(13f);
-            playerGo.AddComponent<WalkAroundCar>();
+            var walker = playerGo.AddComponent<WalkAroundCar>();
 
-            BuildWaterGun(camGo.transform, player, car, cam);
+            BuildWaterGun(camGo.transform, player, vehicles[0], cam);
+            var sprayer = Object.FindAnyObjectByType<WaterSprayer>();
 
             BuildHud(player, null, typeof(WaterCleanDrill), "Hold click to spray  ·  A/D walk around  ·  W/S closer  ·  Esc for menu");
+            var hud = GameObject.Find("HUDCanvas").transform;
+            var vehicleRt = UI("Vehicle", hud);
+            vehicleRt.anchorMin = vehicleRt.anchorMax = vehicleRt.pivot = new Vector2(0.5f, 1f);
+            vehicleRt.anchoredPosition = new Vector2(0, -84);
+            vehicleRt.sizeDelta = new Vector2(760, 60);
+            var vehicleText = Text(vehicleRt, "1/5  BICYCLE", jbMedium, 22, Palette.Text, TextAlignmentOptions.Top, 2, true);
             var drill = Object.FindAnyObjectByType<WaterCleanDrill>();
-            drill.SetCar(car);
+            drill.Setup(vehicles, sprayer, walker, vehicleText);
             EditorUtility.SetDirty(drill);
 
             EditorSceneManager.SaveScene(scene, path);
@@ -96,54 +105,45 @@ namespace Tapshot.EditorTools
 
         static void BuildWashBay()
         {
+            // A big yard: the plane needs room to walk around it, so the walls are far away.
             var bay = new GameObject("WashBay").transform;
             var floor = MakeMaterial("Wash_Floor", new Color(0.36f, 0.38f, 0.41f), 0.35f);
-            var stripe = MakeMaterial("Wash_Stripe", new Color(0.95f, 0.75f, 0.12f), 0.2f);
             var wall = MakeMaterial("Wash_Wall", new Color(0.78f, 0.82f, 0.86f), 0.15f);
             var trim = MakeMaterial("Wash_Trim", new Color(0.12f, 0.35f, 0.7f), 0.3f);
 
-            Block(bay, "Floor", PrimitiveType.Cube, floor, new Vector3(0, -0.25f, 0), new Vector3(30, 0.5f, 30));
-            foreach (float z in new[] { -2.1f, 2.1f })
-                Block(bay, "BayLine", PrimitiveType.Cube, stripe, new Vector3(0, 0.005f, z), new Vector3(6.4f, 0.01f, 0.12f));
-            Block(bay, "BackWall", PrimitiveType.Cube, wall, new Vector3(0, 2f, 8f), new Vector3(18, 4, 0.3f));
-            Block(bay, "BackWallTrim", PrimitiveType.Cube, trim, new Vector3(0, 3.6f, 7.82f), new Vector3(18, 0.5f, 0.05f));
+            Block(bay, "Floor", PrimitiveType.Cube, floor, new Vector3(0, -0.25f, 0), new Vector3(120, 0.5f, 120));
+            foreach (var (pos, scale) in new[]
+            {
+                (new Vector3(0, 5, 45), new Vector3(100, 10, 0.4f)), (new Vector3(0, 5, -45), new Vector3(100, 10, 0.4f)),
+                (new Vector3(45, 5, 0), new Vector3(0.4f, 10, 100)), (new Vector3(-45, 5, 0), new Vector3(0.4f, 10, 100)),
+            })
+                Block(bay, "Wall", PrimitiveType.Cube, wall, pos, scale);
+            foreach (var (pos, scale) in new[]
+            {
+                (new Vector3(0, 4.4f, 44.75f), new Vector3(100, 0.8f, 0.1f)), (new Vector3(0, 4.4f, -44.75f), new Vector3(100, 0.8f, 0.1f)),
+                (new Vector3(44.75f, 4.4f, 0), new Vector3(0.1f, 0.8f, 100)), (new Vector3(-44.75f, 4.4f, 0), new Vector3(0.1f, 0.8f, 100)),
+            })
+                Block(bay, "WallTrim", PrimitiveType.Cube, trim, pos, scale);
         }
 
         // ---------------------------------------------------------------- car
 
         static DirtyCar BuildCar()
         {
-            var root = new GameObject("DirtyCar", typeof(DirtyCar));
-            var t = root.transform;
-
+            var car = BeginVehicle("Car", PanelCell);
+            var t = vRoot;
             var dirt = AssetDatabase.LoadAssetAtPath<Texture2D>(DirtTexturePath);
             var paint = DirtMaterial("Car_Paint", new Color(0.82f, 0.09f, 0.07f), dirt);
             var glass = DirtMaterial("Car_Glass", new Color(0.18f, 0.3f, 0.42f), dirt);
             var head = DirtMaterial("Car_Headlight", new Color(1f, 0.93f, 0.6f), dirt);
             var tail = DirtMaterial("Car_Taillight", new Color(0.45f, 0.02f, 0.02f), dirt);
 
-            Directory.CreateDirectory(Root + "/Meshes");
-            AssetDatabase.DeleteAsset(CarMeshPath);
-            var meshes = new List<Mesh>();
-
             // Body: x = length (front is +x), y = up, z = width.
             const float xf = 2.2f, xb = -2.2f, yl = 0.36f, yd = 0.98f, w = 0.95f;
             // Cabin corners: bottom (on the deck) and top (roof).
             const float cbf = 0.85f, cbb = -1.35f, ctf = 0.3f, ctb = -0.95f, yr = 1.62f, wb = 0.9f, wt = 0.8f;
 
-            void Panel(string name, Material mat, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-            {
-                var mesh = PanelMesh(a, b, c, d);
-                mesh.name = name;
-                meshes.Add(mesh);
-                var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider), typeof(DirtPanel));
-                go.transform.SetParent(t, false);
-                go.GetComponent<MeshFilter>().sharedMesh = mesh;
-                go.GetComponent<MeshRenderer>().sharedMaterial = mat;
-                go.GetComponent<MeshCollider>().sharedMesh = mesh;
-            }
-
-            Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+            void Panel(string name, Material mat, Vector3 a, Vector3 b, Vector3 c, Vector3 d) => DirtQuad(t, name, mat, a, b, c, d, V(0f, 0.8f, 0f));
 
             Panel("Front", paint, V(xf, yl, -w), V(xf, yl, w), V(xf, yd, w), V(xf, yd, -w));
             Panel("Back", paint, V(xb, yl, -w), V(xb, yl, w), V(xb, yd, w), V(xb, yd, -w));
@@ -167,8 +167,6 @@ namespace Tapshot.EditorTools
                 Panel("Taillight", tail, V(xb - 0.012f, 0.68f, z0), V(xb - 0.012f, 0.68f, z1), V(xb - 0.012f, 0.86f, z1), V(xb - 0.012f, 0.86f, z0));
             }
 
-            AssetDatabase.CreateAsset(meshes[0], CarMeshPath);
-            for (int i = 1; i < meshes.Count; i++) AssetDatabase.AddObjectToAsset(meshes[i], CarMeshPath);
 
             // Trim, pillars and wheels (these stay as they are).
             var trim = MakeMaterial("Car_Trim", new Color(0.08f, 0.08f, 0.09f), 0.3f);
@@ -185,56 +183,9 @@ namespace Tapshot.EditorTools
                 Block(t, "Hubcap", PrimitiveType.Cylinder, hub, V(x, 0.42f, s * 1.09f), V(0.4f, 0.02f, 0.4f), new Vector3(90, 0, 0));
             }
 
-            return root.GetComponent<DirtyCar>();
-        }
-
-        // A subdivided quad a-b-c-d facing away from the middle of the car, fully dirty.
-        static Mesh PanelMesh(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-        {
-            Vector3 middle = (a + b + c + d) * 0.25f;
-            Vector3 outward = middle - new Vector3(0f, 0.8f, 0f);
-            // Unity's front face is the side Cross(b - a, d - a) points to; mirror the quad if that is inward.
-            if (Vector3.Dot(Vector3.Cross(b - a, d - a), outward) < 0f)
-            {
-                (a, b) = (b, a);
-                (c, d) = (d, c);
-            }
-            Vector3 normal = Vector3.Cross(b - a, d - a).normalized;
-
-            float width = Mathf.Max((b - a).magnitude, (c - d).magnitude);
-            float height = Mathf.Max((d - a).magnitude, (c - b).magnitude);
-            int nx = Mathf.Max(2, Mathf.CeilToInt(width / PanelCell));
-            int ny = Mathf.Max(2, Mathf.CeilToInt(height / PanelCell));
-
-            var verts = new Vector3[(nx + 1) * (ny + 1)];
-            var normals = new Vector3[verts.Length];
-            var uvs = new Vector2[verts.Length];
-            var colors = new Color[verts.Length];
-            var offset = new Vector2(middle.x + middle.z, middle.y + middle.z);   // so panels don't repeat the same mud
-            for (int y = 0; y <= ny; y++)
-            for (int x = 0; x <= nx; x++)
-            {
-                int i = y * (nx + 1) + x;
-                float u = (float)x / nx, v = (float)y / ny;
-                verts[i] = Vector3.Lerp(Vector3.Lerp(a, b, u), Vector3.Lerp(d, c, u), v);
-                normals[i] = normal;
-                uvs[i] = new Vector2(u * width, v * height) + offset;
-                colors[i] = new Color(0f, 0f, 0f, 1f);   // dry, dirty
-            }
-
-            var tris = new int[nx * ny * 6];
-            int n = 0;
-            for (int y = 0; y < ny; y++)
-            for (int x = 0; x < nx; x++)
-            {
-                int i = y * (nx + 1) + x;
-                tris[n++] = i; tris[n++] = i + 1; tris[n++] = i + nx + 1;
-                tris[n++] = i + 1; tris[n++] = i + nx + 2; tris[n++] = i + nx + 1;
-            }
-
-            var mesh = new Mesh { vertices = verts, normals = normals, uv = uvs, colors = colors, triangles = tris };
-            mesh.RecalculateBounds();
-            return mesh;
+            car.Configure("Car", 1.5f, 0.4f, 2.6f, 12f, V(0, 0.7f, 0), 2.05f, new Vector2(3.4f, 6.5f), 3.2f);
+            EndVehicle("Car");
+            return car;
         }
 
         static Material DirtMaterial(string name, Color paint, Texture2D dirt)

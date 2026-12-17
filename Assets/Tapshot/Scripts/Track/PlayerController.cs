@@ -60,6 +60,15 @@ namespace Tapshot
             startPitch = initialPitch;
         }
 
+        /// <summary>Points the player at a heading and downward angle and recentres the look limits there.</summary>
+        public void SetFacing(float yawDegrees, float pitchDegrees)
+        {
+            baseYaw = yawDegrees;
+            yaw = 0f;
+            pitch = pitchDegrees;
+            transform.rotation = Quaternion.Euler(pitch, baseYaw, 0f);
+        }
+
         /// <summary>Turns the player's facing (and look limits) by some degrees, e.g. when walking around something.</summary>
         public void RotateBase(float degrees)
         {
@@ -134,6 +143,10 @@ namespace Tapshot
                 if (hit.collider.TryGetComponent(out target))
                 {
                     hitTarget = true;
+                }
+                else if (hit.collider.TryGetComponent(out CoinTarget coin))
+                {
+                    hitTarget = coin.Hit();   // only counts while the coin is in the air
                 }
                 else
                 {

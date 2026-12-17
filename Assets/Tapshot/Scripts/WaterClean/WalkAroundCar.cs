@@ -24,6 +24,22 @@ namespace Tapshot
             angle = Mathf.Atan2(offset.x, offset.z) * Mathf.Rad2Deg;
         }
 
+
+        /// <summary>Moves to the start spot for a vehicle and uses its walking range and speed.</summary>
+        public void Apply(DirtyCar vehicle)
+        {
+            center = vehicle.OrbitCenter;
+            distanceRange = vehicle.DistanceRange;
+            walkSpeed = vehicle.WalkSpeed;
+            height = vehicle.EyeHeight;
+            distance = (distanceRange.x + distanceRange.y) * 0.5f;
+            angle = 180f;                                    // start on the -z side, looking toward +z
+            transform.position = center + new Vector3(0f, 0f, -distance);
+            transform.position = new Vector3(transform.position.x, height, transform.position.z);
+            if (player == null) player = GetComponent<PlayerController>();
+            player.SetFacing(0f, vehicle.LookPitch);
+        }
+
         void Update()
         {
             var k = Keyboard.current;
