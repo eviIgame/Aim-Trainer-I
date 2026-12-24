@@ -144,6 +144,10 @@ namespace Tapshot
                 {
                     hitTarget = true;
                 }
+                else if (hit.collider.TryGetComponent(out ChristmasStar xmasStar))
+                {
+                    xmasStar.Hit();   // the easter egg: just a normal shot (no hit) as far as the score goes
+                }
                 else if (hit.collider.TryGetComponent(out CoinTarget coin))
                 {
                     hitTarget = coin.Hit();   // only counts while the coin is in the air
